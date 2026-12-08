@@ -1,0 +1,22 @@
+{
+  "fullName": "Your Name",
+  "email": "you@example.com",
+  "phone": "+91 00000 00000",
+  "location": "Bengaluru, India",
+  "linkedin": "https://www.linkedin.com/in/your-handle",
+  "github": "https://github.com/your-handle",
+  "portfolio": "",
+  "headline": "React Native / Full Stack Developer",
+  "yearsOfExperience": 3,
+  "currentCtc": "",
+  "expectedCtc": "",
+  "noticePeriod": "30 days",
+  "workPreferences": "Remote, or hybrid in Bengaluru",
+  "skills": ["react native", "react", "typescript", "javascript", "redux", "expo", "node.js", "rest", "graphql"],
+  "summary": "Write 3–5 lines about your experience, key projects and what you are looking for.",
+  "resumeFileHint": "~/Documents/Resume.pdf",
+  "extraAnswers": {
+    "Are you authorised to work in India?": "Yes",
+    "Willing to relocate?": "Open to discuss"
+  }
+}
