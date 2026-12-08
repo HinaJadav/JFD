@@ -14,6 +14,12 @@ interface DashboardData {
   jobs: DashJob[];
 }
 
+interface ImportResult {
+  updated: { id: string; title: string; company: string; status: string }[];
+  unknown: string[];
+  problems: string[];
+}
+
 type RunState = { st: "running" } | { st: "done"; at: string; added: number; matched: number; errors: string[] } | { st: "error"; msg: string };
 
 const APPLIED: JobStatus[] = ["applied", "interview", "offer", "rejected"];
@@ -84,6 +90,11 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [applyFor, setApplyFor] = useState<{ job: DashJob; prompt: string; copied: boolean } | null>(null);
   const [actionError, setActionError] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [importError, setImportError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -186,6 +197,32 @@ export default function Dashboard() {
     }
   }
 
+  function openImport() {
+    setImportText("");
+    setImportResult(null);
+    setImportError("");
+    setImportOpen(true);
+  }
+
+  async function importResults() {
+    setImportBusy(true);
+    setImportError("");
+    setImportResult(null);
+    try {
+      const res = await api<ImportResult>("/api/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: importText }),
+      });
+      setImportResult(res);
+      await load();
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
   const anyRunning = Object.values(runs).some((r) => r?.st === "running");
   const openSched = schedulers.find((s) => s.id === open);
   const openJobs = open ? todays(open).sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0)) : [];
@@ -225,6 +262,9 @@ export default function Dashboard() {
               {data.storage === "notion" ? "Saved to Notion" : "Local file storage (set up Notion to keep data)"}
             </span>
           )}
+          <button className="btn btn-outline" onClick={openImport}>
+            Upload results
+          </button>
           <button className="btn btn-blue" onClick={runAll} disabled={!data || anyRunning}>
             <Play />
             {anyRunning ? "Running…" : "Run all schedulers"}
@@ -235,7 +275,10 @@ export default function Dashboard() {
       {loadError && <div className="banner error">Couldn’t load the dashboard: {loadError}</div>}
       {actionError && <div className="banner error">{actionError}</div>}
       {data && !data.claudeScoring && (
-        <div className="banner info">ANTHROPIC_API_KEY isn’t set, so match scores use simple keyword overlap instead of Claude.</div>
+        <div className="banner info">
+          Match scores use keyword overlap (no ANTHROPIC_API_KEY). Use “Download for Claude” on a scheduler’s jobs to have Claude score
+          and apply, then upload its results.
+        </div>
       )}
 
       <section className="section" aria-label="Run schedulers">
@@ -312,12 +355,30 @@ export default function Dashboard() {
                 </h3>
                 <span className="sub">Apply with Claude in Chrome, or open the link and apply yourself</span>
               </div>
+              <div className="row">
+                {openJobs.some((j) => j.status === "new" || j.status === "applying") && (
+                  <a className="btn btn-outline" href={`/api/schedulers/${openSched.id}/export?day=${today}`} download>
+                    Download for Claude (.md)
+                  </a>
+                )}
+                {openJobs.length > 0 && (
+                  <button className="btn btn-outline" onClick={openImport}>
+                    Upload results
+                  </button>
+                )}
               <button className="btn btn-outline icon-btn" onClick={() => setOpen(null)} aria-label="Close job list">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
               </button>
+              </div>
             </div>
+            {openJobs.length > 0 && (
+              <p className="sub" style={{ margin: 0 }}>
+                To apply to several at once: download the .md, give it to Claude in Chrome and say “apply”. When it finishes, upload
+                (or paste) the results table it gives you, and the statuses update here and in Notion.
+              </p>
+            )}
 
             {openJobs.length === 0 ? (
               <div className="empty">
@@ -353,6 +414,11 @@ export default function Dashboard() {
                       {j.salary && <span>{j.salary}</span>}
                     </div>
                     {j.matchReason && <p className="why">{j.matchReason}</p>}
+                    {j.note && (
+                      <p className="why" style={{ color: j.status === "new" ? "var(--amber)" : "var(--muted)" }}>
+                        Note: {j.note}
+                      </p>
+                    )}
                     {j.tags.length > 0 && (
                       <div className="tags">
                         {j.tags.slice(0, 6).map((t) => (
@@ -551,7 +617,7 @@ export default function Dashboard() {
               <li>
                 Paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on Mac) and send. Claude fills the form and asks you before the final submit.
               </li>
-              <li>Come back here and click “Done · mark applied”.</li>
+              <li>When Claude finishes, it replies with a small results table. Copy it, then use “Upload results” here, or just click “Done · mark applied”.</li>
             </ol>
             {!applyFor.copied && <div className="banner info">Copying was blocked by the browser. Copy the text below by hand.</div>}
             <textarea readOnly value={applyFor.prompt} aria-label="Instructions for Claude" onFocus={(e) => e.currentTarget.select()} />
@@ -577,6 +643,62 @@ export default function Dashboard() {
                 }}
               >
                 Done · mark applied
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {importOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="import-title" onClick={(e) => e.target === e.currentTarget && setImportOpen(false)}>
+          <div className="modal">
+            <h3 id="import-title" className="panel-title">
+              Upload Claude’s results
+            </h3>
+            <span className="sub">Choose the results .md file, or paste Claude’s reply. Only the table with “Job ID” and “Status” columns is read.</span>
+            <label className="btn btn-outline" style={{ alignSelf: "flex-start" }}>
+              Choose .md file
+              <input
+                type="file"
+                accept=".md,.markdown,.txt,text/markdown,text/plain"
+                style={{ display: "none" }}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) setImportText(await f.text());
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <textarea
+              aria-label="Results text"
+              placeholder={"## Results\n| Job ID | Status | Score | Note |\n|---|---|---|---|\n| remotive:123 | applied | 85 | Submitted on Greenhouse |"}
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+            />
+            {importError && <div className="banner error">{importError}</div>}
+            {importResult && (
+              <div className="banner info">
+                <strong>
+                  Updated {importResult.updated.length} job{importResult.updated.length === 1 ? "" : "s"}.
+                </strong>
+                {importResult.updated.length > 0 && (
+                  <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                    {importResult.updated.map((u) => (
+                      <li key={u.id}>
+                        {u.company} · {u.title}: {u.status}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {importResult.unknown.length > 0 && <div style={{ marginTop: 6 }}>Not found, nothing changed: {importResult.unknown.join(", ")}</div>}
+                {importResult.problems.length > 0 && <div style={{ marginTop: 6 }}>Problems: {importResult.problems.join("; ")}</div>}
+              </div>
+            )}
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button className="btn btn-outline" onClick={() => setImportOpen(false)}>
+                Close
+              </button>
+              <button className="btn btn-dark" onClick={importResults} disabled={!importText.trim() || importBusy}>
+                {importBusy ? "Updating…" : "Update statuses"}
               </button>
             </div>
           </div>

@@ -30,12 +30,13 @@ export interface Job {
   status: JobStatus;
   appliedVia: AppliedVia;
   appliedAt: string | null; // ISO
+  note: string; // last note from you or Claude (e.g. why an application failed)
 }
 
 /** A posting as a source returns it, before scoring. */
 export type RawJob = Omit<
   Job,
-  "schedulerId" | "matchScore" | "matchReason" | "foundAt" | "foundOn" | "status" | "appliedVia" | "appliedAt"
+  "schedulerId" | "matchScore" | "matchReason" | "foundAt" | "foundOn" | "status" | "appliedVia" | "appliedAt" | "note"
 >;
 
 export interface RunResult {

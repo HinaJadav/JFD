@@ -6,6 +6,9 @@ export interface JobPatch {
   status?: Job["status"];
   appliedVia?: Job["appliedVia"];
   appliedAt?: string | null;
+  matchScore?: number | null;
+  matchReason?: string;
+  note?: string;
 }
 
 export interface Store {

@@ -24,6 +24,9 @@ export const P = {
   salary: "Salary",
   jobId: "Job ID",
   tags: "Tags",
+  // Optional columns: used when the database has them (databases made by an older setup script may not).
+  description: "Description",
+  note: "Notes",
 } as const;
 
 type Props = PageObjectResponse["properties"];
@@ -56,6 +59,7 @@ export class NotionStore implements Store {
   private notion: Client;
   private dataSourceId: Promise<string>;
   private pageIds = new Map<string, string>(); // job id -> Notion page id
+  private columns: Promise<Set<string>>;
 
   constructor(token: string, databaseId: string) {
     this.notion = new Client({ auth: token });
@@ -63,6 +67,10 @@ export class NotionStore implements Store {
       const ds = "data_sources" in db ? db.data_sources[0] : undefined;
       if (!ds) throw new Error("The Notion database has no data source");
       return ds.id;
+    });
+    this.columns = this.dataSourceId.then(async (data_source_id) => {
+      const ds = await this.notion.dataSources.retrieve({ data_source_id });
+      return new Set("properties" in ds ? Object.keys(ds.properties) : []);
     });
   }
 
@@ -80,7 +88,7 @@ export class NotionStore implements Store {
       postedAt: date(p, P.posted),
       salary: text(p, P.salary),
       tags: multi(p, P.tags),
-      description: "",
+      description: text(p, P.description),
       matchScore: num(p, P.match),
       matchReason: text(p, P.reason),
       foundAt: found ?? page.created_time,
@@ -88,6 +96,7 @@ export class NotionStore implements Store {
       status: (text(p, P.status) || "new") as JobStatus,
       appliedVia: (text(p, P.appliedVia) || null) as AppliedVia,
       appliedAt: date(p, P.applied),
+      note: text(p, P.note),
     };
   }
 
@@ -111,6 +120,7 @@ export class NotionStore implements Store {
 
   async addNewJobs(jobs: Job[]): Promise<number> {
     const data_source_id = await this.dataSourceId;
+    const columns = await this.columns;
     const existing = new Set((await this.listJobs()).map((j) => j.id));
     let added = 0;
     for (const j of jobs) {
@@ -132,6 +142,7 @@ export class NotionStore implements Store {
           [P.salary]: { rich_text: rich(j.salary) },
           [P.jobId]: { rich_text: rich(j.id) },
           [P.tags]: { multi_select: j.tags.slice(0, 10).map((t) => ({ name: t.replace(/,/g, " ").slice(0, 100) })) },
+          ...(columns.has(P.description) ? { [P.description]: { rich_text: rich(j.description) } } : {}),
         },
       });
       this.pageIds.set(j.id, page.id);
@@ -150,6 +161,9 @@ export class NotionStore implements Store {
       properties[P.appliedVia] = { select: patch.appliedVia ? { name: patch.appliedVia } : null };
     if (patch.appliedAt !== undefined)
       properties[P.applied] = { date: patch.appliedAt ? { start: patch.appliedAt } : null };
+    if (patch.matchScore !== undefined) properties[P.match] = { number: patch.matchScore };
+    if (patch.matchReason !== undefined) properties[P.reason] = { rich_text: rich(patch.matchReason) };
+    if (patch.note !== undefined && (await this.columns).has(P.note)) properties[P.note] = { rich_text: rich(patch.note) };
     const page = await this.notion.pages.update({ page_id, properties });
     if (!isFullPage(page)) throw new Error("Notion returned a partial page");
     return this.toJob(page);

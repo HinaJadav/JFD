@@ -43,6 +43,7 @@ export async function runScheduler(id: string): Promise<RunResult> {
         status: "new" as const,
         appliedVia: null,
         appliedAt: null,
+        note: "",
       };
     })
     .sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))

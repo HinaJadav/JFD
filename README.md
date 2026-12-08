@@ -6,10 +6,11 @@ Built so far: the dashboard, and the **React Native Job** scheduler. Node.js, Fu
 
 ## How it works
 
-- **Run a scheduler** (one button each, or **Run all schedulers**): fetches postings from Remotive, RemoteOK and Arbeitnow, keeps the ones from the last 7 days that mention React Native, skips ones already saved, asks Claude to score each against your profile (0–100 and a reason), and saves the best 20.
+- **Run a scheduler** (one button each, or **Run all schedulers**): fetches postings from Remotive, RemoteOK and Arbeitnow, keeps the ones from the last 7 days that mention React Native, skips ones already saved, scores each against your profile (with Claude if `ANTHROPIC_API_KEY` is set, otherwise by skill keywords), and saves the best 20.
 - **Today's results**: each tab shows how many jobs today's run found (0 until it runs). Click a tab to see them.
 - **Apply with Claude**: copies ready-made instructions (the job plus your details), opens the job in a new tab, and marks it "Applying". Open Claude in Chrome on that tab, paste and send. Claude fills the form and asks before the final submit. Then click **Done · mark applied**.
 - **Open job link / Mark applied**: apply yourself and log it.
+- **Download for Claude (.md) / Upload results** (no API key needed): download a scheduler's jobs as a .md file with your profile and instructions, give it to Claude in Chrome and say "apply". Claude stops for logins, OTPs and each final submit, then replies with a results table (Job ID, Status, Score, Note). Upload the file or paste the reply with **Upload results**, and each job updates to applied, skipped, or stays new with the reason if it failed. Job IDs that aren't found change nothing.
 - **Applications table**: change the status (Applied · no response, Interview, Offer, Rejected) as replies arrive. The cards and the date-wise panel count from these.
 - **Daily run**: Vercel Cron calls `/api/cron` at 09:00 IST (`vercel.json`).
 
@@ -51,7 +52,7 @@ This repository is public: keep your personal details in `CANDIDATE_PROFILE` / `
 | `src/lib/scoring.ts` | Claude scoring (structured output) with keyword fallback |
 | `src/lib/runner.ts` | One scheduler run: fetch → filter → score → save |
 | `src/lib/store/` | Notion and local-file storage |
-| `src/lib/apply-prompt.ts` | Instructions pasted into Claude in Chrome |
+| `src/lib/claude-md.ts` | The .md files for Claude and the results-table parser |
 | `src/app/api/` | API routes (dashboard, run, run-all, cron, job updates) |
 | `src/components/Dashboard.tsx` | The dashboard UI |
 | `src/proxy.ts` | Password protection |

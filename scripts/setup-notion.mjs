@@ -37,6 +37,8 @@ const db = await notion.databases.create({
       Salary: { rich_text: {} },
       "Job ID": { rich_text: {} },
       Tags: { multi_select: {} },
+      Description: { rich_text: {} },
+      Notes: { rich_text: {} },
     },
   },
 });
